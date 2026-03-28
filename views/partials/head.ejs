@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= typeof title !== 'undefined' ? title : 'JSK Music' %></title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎵</text></svg>">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<nav class="navbar">
+  <a href="/" class="logo">🎵 JSK Music</a>
+  <div class="nav-right">
+    <% if (user) { %>
+      <img src="<%= user.avatar || 'https://via.placeholder.com/32' %>" class="avatar" alt="">
+      <span class="username"><%= user.name %></span>
+      <a href="/auth/logout" class="btn btn-sm btn-outline">로그아웃</a>
+    <% } %>
+  </div>
+</nav>
