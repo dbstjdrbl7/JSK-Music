@@ -16,11 +16,20 @@
   <div class="hero-content">
     <div class="hero-emoji">🎵</div>
     <h1>내 취향 기반<br><span class="gradient">노래 추천</span></h1>
-    <p>Spotify 청취 기록을 분석해서<br>딱 맞는 노래를 추천해드려요</p>
-    <button onclick="startLogin()" class="btn btn-spotify">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg>
-      Spotify로 시작하기
-    </button>
+    <p>Last.fm 청취 기록을 분석해서<br>딱 맞는 노래를 추천해드려요</p>
+
+    <div class="login-box">
+      <input type="text" id="usernameInput" placeholder="Last.fm 유저네임 입력" class="input-field">
+      <button onclick="startWithUsername()" class="btn btn-spotify">
+        🎵 시작하기
+      </button>
+    </div>
+
+    <p class="hint-text">Last.fm 계정이 없으신가요? <a href="https://www.last.fm/join" target="_blank">무료 가입</a>하고 Spotify와 연동하면 청취 기록이 자동으로 쌓여요.</p>
+
+    <% if (typeof error !== 'undefined' && error) { %>
+      <p class="error-msg">유저를 찾을 수 없어요. 유저네임을 확인해주세요.</p>
+    <% } %>
   </div>
   <div class="hero-visual">
     <div class="vinyl">🎵</div>
@@ -31,56 +40,29 @@
   <div class="feature-card">
     <div class="feature-icon">📊</div>
     <h3>청취 분석</h3>
-    <p>최근 재생 기록과 탑 트랙을 분석해 취향 패턴을 파악해요</p>
+    <p>Last.fm 스크로블 기록에서 탑 트랙/아티스트/장르를 분석해요</p>
   </div>
   <div class="feature-card">
     <div class="feature-icon">🎯</div>
     <h3>맞춤 추천</h3>
-    <p>내 취향을 기반으로 아직 듣지 않은 새로운 노래를 추천해요</p>
+    <p>내 취향 아티스트와 비슷한 아티스트와 노래를 추천해요</p>
   </div>
   <div class="feature-card">
-    <div class="feature-icon">▶️</div>
-    <h3>미리듣기</h3>
-    <p>추천된 곡을 바로 미리 들어보고 마음에 들면 Spotify에서 열어요</p>
+    <div class="feature-icon">🔗</div>
+    <h3>Spotify 연동</h3>
+    <p>추천된 곡을 Spotify에서 바로 열어 들을 수 있어요</p>
   </div>
 </div>
 
 <script>
-const CLIENT_ID = '<%= process.env.SPOTIFY_CLIENT_ID %>';
-const REDIRECT_URI = 'https://music.js-server.click/callback';
-const SCOPES = 'user-read-private user-read-email user-top-read user-read-recently-played user-library-read';
-
-function generateCodeVerifier(length = 128) {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
-  let result = '';
-  const arr = new Uint8Array(length);
-  crypto.getRandomValues(arr);
-  arr.forEach(v => result += chars[v % chars.length]);
-  return result;
+function startWithUsername() {
+  const username = document.getElementById('usernameInput').value.trim();
+  if (!username) return;
+  window.location.href = '/dashboard?user=' + encodeURIComponent(username);
 }
-
-async function generateCodeChallenge(verifier) {
-  const data = new TextEncoder().encode(verifier);
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  return btoa(String.fromCharCode(...new Uint8Array(digest)))
-    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
-}
-
-async function startLogin() {
-  const verifier = generateCodeVerifier();
-  const challenge = await generateCodeChallenge(verifier);
-  localStorage.setItem('pkce_verifier', verifier);
-
-  const params = new URLSearchParams({
-    response_type: 'code',
-    client_id: CLIENT_ID,
-    scope: SCOPES,
-    redirect_uri: REDIRECT_URI,
-    code_challenge_method: 'S256',
-    code_challenge: challenge
-  });
-  window.location.href = 'https://accounts.spotify.com/authorize?' + params;
-}
+document.getElementById('usernameInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') startWithUsername();
+});
 </script>
 </body>
 </html>

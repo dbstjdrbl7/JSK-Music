@@ -26,9 +26,12 @@
     <div class="period-selector">
       <label>기간</label>
       <select id="periodSelect">
-        <option value="short_term">최근 4주</option>
-        <option value="medium_term" selected>최근 6개월</option>
-        <option value="long_term">전체 기간</option>
+        <option value="7day">최근 7일</option>
+        <option value="1month" selected>최근 1개월</option>
+        <option value="3month">최근 3개월</option>
+        <option value="6month">최근 6개월</option>
+        <option value="12month">최근 1년</option>
+        <option value="overall">전체</option>
       </select>
     </div>
   </aside>
@@ -54,59 +57,58 @@
   </main>
 </div>
 
-<div id="player" class="player" style="display:none">
-  <div class="player-info">
-    <img id="playerImg" src="" alt="">
-    <div>
-      <div id="playerName" class="player-name"></div>
-      <div id="playerArtist" class="player-artist"></div>
-    </div>
-  </div>
-  <audio id="audio" controls></audio>
-  <button id="playerClose" class="player-close">✕</button>
-</div>
-
 <script>
-// 토큰 관리
-function getToken() { return localStorage.getItem('spotify_token'); }
-function isExpired() { return Date.now() > parseInt(localStorage.getItem('spotify_expires') || 0); }
+const params = new URLSearchParams(window.location.search);
+const USERNAME = params.get('user');
+if (!USERNAME) window.location.href = '/';
 
-async function spotifyAPI(endpoint, params = {}) {
-  const token = getToken();
-  if (!token || isExpired()) { window.location.href = '/'; return null; }
-  const url = new URL('https://api.spotify.com/v1' + endpoint);
-  Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
-  const res = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
-  if (res.status === 401) { window.location.href = '/'; return null; }
+const tabTitles = {
+  recommend: '🎯 추천곡',
+  recent: '🕐 최근 재생',
+  'top-tracks': '🏆 탑 트랙',
+  'top-artists': '🎤 탑 아티스트'
+};
+
+let currentTab = 'recommend';
+let currentPeriod = '1month';
+
+async function api(path) {
+  const res = await fetch('/api' + path);
+  if (!res.ok) throw new Error(await res.text());
   return res.json();
 }
 
-// 유저 초기화
+// 유저 정보
 async function initUser() {
-  const data = await spotifyAPI('/me');
-  if (!data) return;
-  document.getElementById('userCard').innerHTML = `
-    <img src="${data.images?.[0]?.url || ''}" class="user-avatar" alt="" onerror="this.style.display='none'">
-    <div>
-      <div class="user-name">${esc(data.display_name || data.id)}</div>
-      <div class="user-sub">Spotify 연결됨</div>
-    </div>
-  `;
-  document.getElementById('navUser').innerHTML = `
-    <span class="username">${esc(data.display_name || data.id)}</span>
-    <button onclick="logout()" class="btn btn-sm btn-outline">로그아웃</button>
-  `;
+  try {
+    const u = await api('/user/' + encodeURIComponent(USERNAME));
+    document.getElementById('userCard').innerHTML = `
+      <img src="${u.image || ''}" class="user-avatar" alt="" onerror="this.style.display='none'">
+      <div>
+        <div class="user-name">${esc(u.name)}</div>
+        <div class="user-sub">🎵 ${Number(u.playcount).toLocaleString()}회 재생</div>
+      </div>
+    `;
+    document.getElementById('navUser').innerHTML = `
+      <span class="username">${esc(u.name)}</span>
+      <a href="/" class="btn btn-sm btn-outline">변경</a>
+    `;
+  } catch(e) {
+    window.location.href = '/?error=not_found';
+  }
 }
 
-function logout() {
-  localStorage.removeItem('spotify_token');
-  localStorage.removeItem('spotify_refresh');
-  localStorage.removeItem('spotify_expires');
-  window.location.href = '/';
+// 장르 배너
+async function loadTags() {
+  try {
+    const data = await api('/top-tags/' + encodeURIComponent(USERNAME));
+    if (data.tags?.length) {
+      document.getElementById('genreTags').innerHTML = data.tags.slice(0, 6).map(t =>
+        `<span class="genre-tag">${esc(t.name)}</span>`).join('');
+      document.getElementById('genreBanner').style.display = 'flex';
+    }
+  } catch(e) {}
 }
-
-let currentTab = 'recommend';
-let currentPeriod = 'medium_term';
 
 document.querySelectorAll('.side-btn').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -123,40 +125,31 @@ document.getElementById('periodSelect').addEventListener('change', e => {
 
 async function loadContent() {
   showLoading();
+  document.getElementById('contentTitle').textContent = tabTitles[currentTab];
   document.getElementById('seedInfo').style.display = 'none';
   document.getElementById('trackGrid').style.display = 'grid';
   document.getElementById('artistGrid').style.display = 'none';
 
   try {
+    const u = encodeURIComponent(USERNAME);
     if (currentTab === 'recommend') {
-      const top = await spotifyAPI('/me/top/tracks', { limit: 5, time_range: currentPeriod });
-      if (!top) return;
-      const seeds = top.items.map(t => t.id).join(',');
-      const rec = await spotifyAPI('/recommendations', { seed_tracks: seeds, limit: 20 });
-      if (!rec) return;
+      const data = await api('/recommendations/' + u);
       const seed = document.getElementById('seedInfo');
-      seed.textContent = '기반 곡: ' + top.items.map(t => t.name).join(', ');
+      seed.textContent = '기반 아티스트: ' + data.basedOn.join(', ') + ' → 추천 아티스트: ' + data.similarArtists.join(', ');
       seed.style.display = 'block';
-      renderTracks(rec.tracks);
-      document.getElementById('contentTitle').textContent = '🎯 추천곡';
+      renderTracks(data.tracks);
     } else if (currentTab === 'recent') {
-      const data = await spotifyAPI('/me/player/recently-played', { limit: 30 });
-      if (!data) return;
-      renderTracks(data.items.map(i => ({...i.track, playedAt: i.played_at})));
-      document.getElementById('contentTitle').textContent = '🕐 최근 재생';
+      const data = await api('/recent/' + u);
+      renderRecent(data.tracks);
     } else if (currentTab === 'top-tracks') {
-      const data = await spotifyAPI('/me/top/tracks', { limit: 20, time_range: currentPeriod });
-      if (!data) return;
-      renderTracks(data.items, true);
-      document.getElementById('contentTitle').textContent = '🏆 탑 트랙';
+      const data = await api('/top-tracks/' + u + '?period=' + currentPeriod);
+      renderTracks(data.tracks, true);
     } else if (currentTab === 'top-artists') {
-      const data = await spotifyAPI('/me/top/artists', { limit: 12, time_range: currentPeriod });
-      if (!data) return;
-      renderArtists(data.items);
-      document.getElementById('contentTitle').textContent = '🎤 탑 아티스트';
+      const data = await api('/top-artists/' + u + '?period=' + currentPeriod);
+      renderArtists(data.artists);
     }
   } catch(e) {
-    document.getElementById('loading').innerHTML = '<p class="error-msg">불러오기 실패. 새로고침 해주세요.</p>';
+    document.getElementById('loading').innerHTML = '<p class="error-msg">불러오기 실패: ' + e.message + '</p>';
     document.getElementById('loading').style.display = 'flex';
     document.getElementById('content').style.display = 'none';
   }
@@ -165,16 +158,33 @@ async function loadContent() {
 function renderTracks(tracks, showRank = false) {
   const grid = document.getElementById('trackGrid');
   grid.innerHTML = tracks.map((t, i) => `
-    <div class="track-card" onclick="window.open('${t.external_urls?.spotify}','_blank')">
+    <div class="track-card" onclick="window.open('${t.url}','_blank')">
       <div class="track-img-wrap">
-        <img src="${t.album?.images?.[1]?.url || ''}" class="track-img" alt="">
-        ${showRank ? `<div class="rank-badge">#${i+1}</div>` : ''}
-        ${t.preview_url ? `<button class="preview-btn" onclick="event.stopPropagation();playPreview('${t.preview_url}','${esc(t.name)}','${esc(t.artists?.map(a=>a.name).join(', '))}','${t.album?.images?.[1]?.url||''}')">▶</button>` : ''}
+        ${t.image ? `<img src="${t.image}" class="track-img" alt="">` : '<div class="track-img no-img">🎵</div>'}
+        ${showRank ? `<div class="rank-badge">#${t.rank || i+1}</div>` : ''}
       </div>
       <div class="track-info">
         <div class="track-name">${esc(t.name)}</div>
-        <div class="track-artist">${esc(t.artists?.map(a=>a.name).join(', '))}</div>
-        ${t.playedAt ? `<div class="track-date">${new Date(t.playedAt).toLocaleDateString('ko-KR')}</div>` : ''}
+        <div class="track-artist">${esc(t.artist)}</div>
+        ${t.playcount ? `<div class="track-date">▶ ${Number(t.playcount).toLocaleString()}회</div>` : ''}
+      </div>
+    </div>
+  `).join('');
+  showContent(tracks.length + '곡');
+}
+
+function renderRecent(tracks) {
+  const grid = document.getElementById('trackGrid');
+  grid.innerHTML = tracks.map(t => `
+    <div class="track-card ${t.nowPlaying ? 'now-playing' : ''}" onclick="window.open('${t.url}','_blank')">
+      <div class="track-img-wrap">
+        ${t.image ? `<img src="${t.image}" class="track-img" alt="">` : '<div class="track-img no-img">🎵</div>'}
+        ${t.nowPlaying ? '<div class="rank-badge" style="background:#1db954">▶</div>' : ''}
+      </div>
+      <div class="track-info">
+        <div class="track-name">${esc(t.name)}</div>
+        <div class="track-artist">${esc(t.artist)}</div>
+        <div class="track-date">${esc(t.date)}</div>
       </div>
     </div>
   `).join('');
@@ -185,12 +195,12 @@ function renderArtists(artists) {
   document.getElementById('trackGrid').style.display = 'none';
   const grid = document.getElementById('artistGrid');
   grid.style.display = 'grid';
-  grid.innerHTML = artists.map((a, i) => `
-    <div class="artist-card" onclick="window.open('${a.external_urls?.spotify}','_blank')">
-      <div class="artist-rank">#${i+1}</div>
-      <img src="${a.images?.[1]?.url || ''}" class="artist-img" alt="">
+  grid.innerHTML = artists.map(a => `
+    <div class="artist-card" onclick="window.open('${a.url}','_blank')">
+      <div class="artist-rank">#${a.rank}</div>
+      ${a.image ? `<img src="${a.image}" class="artist-img" alt="">` : '<div class="artist-img no-img">🎤</div>'}
       <div class="artist-name">${esc(a.name)}</div>
-      <div class="artist-genres">${a.genres?.slice(0,2).join(' · ') || ''}</div>
+      <div class="artist-genres">▶ ${Number(a.playcount).toLocaleString()}회</div>
     </div>
   `).join('');
   showContent(artists.length + '명');
@@ -199,19 +209,6 @@ function renderArtists(artists) {
 function esc(s) {
   return String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
-
-function playPreview(url, name, artist, img) {
-  document.getElementById('playerName').textContent = name;
-  document.getElementById('playerArtist').textContent = artist;
-  document.getElementById('playerImg').src = img;
-  document.getElementById('audio').src = url;
-  document.getElementById('audio').play();
-  document.getElementById('player').style.display = 'flex';
-}
-document.getElementById('playerClose').addEventListener('click', () => {
-  document.getElementById('audio').pause();
-  document.getElementById('player').style.display = 'none';
-});
 
 function showLoading() {
   document.getElementById('loading').style.display = 'flex';
@@ -224,26 +221,9 @@ function showContent(count) {
   document.getElementById('contentCount').textContent = count;
 }
 
-// 장르 배너
-async function loadGenre() {
-  const data = await spotifyAPI('/me/top/artists', { limit: 5, time_range: 'medium_term' });
-  if (!data) return;
-  const gc = {};
-  data.items.forEach(a => a.genres.forEach(g => gc[g] = (gc[g]||0)+1));
-  const top = Object.entries(gc).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([g])=>g);
-  if (top.length) {
-    document.getElementById('genreTags').innerHTML = top.map(g=>`<span class="genre-tag">${g}</span>`).join('');
-    document.getElementById('genreBanner').style.display = 'flex';
-  }
-}
-
-// 토큰 없으면 메인으로
-if (!getToken()) { window.location.href = '/'; }
-else {
-  initUser();
-  loadGenre();
-  loadContent();
-}
+initUser();
+loadTags();
+loadContent();
 </script>
 </body>
 </html>

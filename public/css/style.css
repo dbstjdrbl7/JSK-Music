@@ -221,6 +221,34 @@ body { background: var(--bg); color: var(--text); font-family: 'Pretendard', -ap
 
 .error-msg { color: #f87171; font-size: 14px; margin-top: 12px; }
 
+/* LOGIN BOX */
+.login-box { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+.input-field {
+  flex: 1; min-width: 200px;
+  background: var(--card); color: var(--text);
+  border: 1px solid var(--border); border-radius: 30px;
+  padding: 12px 20px; font-size: 15px;
+  outline: none; transition: border-color 0.2s;
+}
+.input-field:focus { border-color: var(--green); }
+.input-field::placeholder { color: var(--muted); }
+.hint-text { font-size: 13px; color: var(--muted); margin-top: 8px; }
+.hint-text a { color: var(--green); text-decoration: none; }
+
+/* NO IMAGE */
+.no-img {
+  width: 100%; height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--border); font-size: 2rem;
+}
+.artist-img.no-img {
+  width: 80px; height: 80px; border-radius: 50%;
+  margin-bottom: 10px; font-size: 1.8rem;
+}
+
+/* NOW PLAYING */
+.now-playing { border-color: var(--green) !important; }
+
 @media (max-width: 768px) {
   .hero { flex-direction: column; padding: 40px 16px; }
   .hero h1 { font-size: 2rem; }
